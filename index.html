@@ -44,7 +44,9 @@ select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;backgro
 <button class="pet" id="p-luna" data-p="luna" aria-pressed="true"><canvas width="64" height="48"></canvas>Luna</button>
 <button class="pet" id="p-trasto" data-p="trasto" aria-pressed="false"><canvas width="64" height="48"></canvas>Trasto</button>
 </div>
-<h2>Reflejo</h2>
+<h2>Dónde lo ves</h2>
+<label class="tog" for="disp"><div>Accesorio<small>Pirámide: cuatro vistas en cruz, con el móvil tumbado y la pirámide en el centro. Sin fondo ni barras.</small></div><select id="disp"><option value="caja">Caja</option><option value="piramide">Pirámide</option></select></label>
+<h2>Reflejo (caja)</h2>
 <label class="tog"><div>Voltear arriba y abajo<small>Si en el cristal lo ves cabeza abajo, cambia esto.</small></div><input type="checkbox" id="fy" checked><span></span></label>
 <label class="tog"><div>Voltear izquierda y derecha<small>Para que camine hacia el lado correcto.</small></div><input type="checkbox" id="fx"><span></span></label>
 <h2>Fondo</h2>
@@ -73,7 +75,7 @@ select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;backgro
 {
 const D=JSON.parse(document.getElementById('sp').textContent);
 const $=id=>document.getElementById(id);
-let cfg={pet:'luna',fx:false,fy:true,hx:false,snd:true,bg:true,scene:'jardin'};
+let cfg={pet:'luna',fx:false,fy:true,hx:false,snd:true,bg:true,scene:'jardin',disp:'caja'};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('holo')||'{}'))}catch(e){}
 const save=()=>{try{localStorage.setItem('holo',JSON.stringify(cfg))}catch(e){}};
 const imgs={};
@@ -86,6 +88,7 @@ for(const b of document.querySelectorAll('.pet')){b.onclick=()=>setPet(b.dataset
   const d=()=>{c.clearRect(0,0,64,48);c.drawImage(im,0,0,64,48,0,0,64,48)};im.complete?d():im.onload=d}
 for(const k of ['fx','fy','hx','snd','bg']){$(k).checked=cfg[k];$(k).onchange=e=>{cfg[k]=e.target.checked;save()}}
 setPet(cfg.pet);
+$('disp').value=cfg.disp;$('disp').onchange=e=>{cfg.disp=e.target.value;save()};
 $('scene').value=cfg.scene;$('scene').onchange=e=>{cfg.scene=e.target.value;save()};
 
 /* ---------- entrada: mano ---------- */
@@ -425,22 +428,33 @@ function buildScene(name,LW,LH){const r=rng(name.length*977+LW),g=LH-2,L=[];
   return L}
 let SC={key:'',L:null};
 function sceneName(){if(mode==='dormir')return'dormitorio';if(cfg.scene==='auto'){const h=new Date().getHours();return h>=8&&h<19?'jardin':'comedor'}return cfg.scene}
-function drawScene(W,H,s,front){if(!cfg.bg||GAMES.includes(mode))return;const name=sceneName(),LH=Math.ceil(H/s),LW=Math.ceil(W/s)+60,key=name+LW+'x'+LH;
+function drawScene(W,H,s,front){if(!cfg.bg||PYR||GAMES.includes(mode))return;const name=sceneName(),LH=Math.ceil(H/s),LW=Math.ceil(W/s)+60,key=name+LW+'x'+LH;
   if(SC.key!==key){SC={key,L:buildScene(name,LW,LH)}}
   const L=SC.L,cam=(pet.x-.5)+(hand.on?(hand.x-.5)*.3:0);
   L.forEach((c,i)=>{if(front!==(i===L.front))return;const off=Math.round(-30*s-cam*W*L.f[i]);sc.drawImage(c,off,H-LH*s,LW*s,LH*s)});
   if(front&&L.blanket&&pet.anim==='dormida'){const bx=Math.round(W/2-18*s),by=Math.round(H-H*.03-18*s);sc.fillStyle='#2c2350';sc.fillRect(bx,by,36*s,16*s);sc.fillStyle='#3a2d66';for(let k=0;k<36;k+=4)sc.fillRect(bx+k*s,by,2*s,16*s);sc.fillStyle='#463a78';sc.fillRect(bx,by,36*s,2*s)}}
 
 /* ---------- escenario ---------- */
-const st=$('st'),sc=st.getContext('2d');let last=0,running=false;
+const st=$('st'),mc=st.getContext('2d'),vc=document.createElement('canvas'),vx=vc.getContext('2d');let sc=mc,PYR=false,last=0,running=false;
 function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);last=t;
   think(t,dt);tickNeeds(t,dt);loops(t);
-  const dpr=Math.min(2,devicePixelRatio||1),W=st.clientWidth*dpr,H=st.clientHeight*dpr;
-  if(st.width!==W||st.height!==H){st.width=W;st.height=H}
+  const dpr=Math.min(2,devicePixelRatio||1),W0=Math.round(st.clientWidth*dpr),H0=Math.round(st.clientHeight*dpr);
+  if(st.width!==W0||st.height!==H0){st.width=W0;st.height=H0}
+  PYR=cfg.disp==='piramide';
+  if(PYR){/* cuatro vistas en cruz, cabeza hacia fuera, pies hacia el pie de la pirámide */
+    const Q=Math.min(W0,H0),r0=Q/2*.4,vh=Math.round(Q/2-r0),vw=Math.round(Q*.62);
+    if(vc.width!==vw||vc.height!==vh){vc.width=vw;vc.height=vh}
+    sc=vx;drawView(t,vw,vh);sc=mc;
+    mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#000';mc.fillRect(0,0,W0,H0);mc.imageSmoothingEnabled=false;
+    for(let k=0;k<4;k++){mc.setTransform(1,0,0,1,W0/2,H0/2);mc.rotate(k*Math.PI/2);mc.save();mc.beginPath();mc.moveTo(-r0,r0);mc.lineTo(r0,r0);mc.lineTo(Q/2,Q/2);mc.lineTo(-Q/2,Q/2);mc.closePath();mc.clip();mc.scale(1,-1);mc.drawImage(vc,-vw/2,-(r0+vh),vw,vh);mc.restore()}
+    mc.setTransform(1,0,0,1,0,0);
+  }else drawView(t,W0,H0);
+  requestAnimationFrame(frame)}
+function drawView(t,W,H){const fy=cfg.fy&&!PYR;
   sc.setTransform(1,0,0,1,0,0);sc.fillStyle='#000';sc.fillRect(0,0,W,H);
-  sc.setTransform(cfg.fx?-1:1,0,0,cfg.fy?-1:1,cfg.fx?W:0,cfg.fy?H:0);
+  sc.setTransform(cfg.fx?-1:1,0,0,fy?-1:1,cfg.fx?W:0,fy?H:0);
   sc.imageSmoothingEnabled=false;
-  if(M.on){drawMenu(t,W,H);requestAnimationFrame(frame);return}
+  if(M.on){drawMenu(t,W,H);return}
   const im=imgs[cfg.pet][pet.anim],m=D.meta[pet.anim];
   if(im&&im.complete){const s=Math.min(H*(mode==='toques'?.55:.92)/48,W*.7/64),n=m.fotogramas,f=Math.floor((t-pet.t0)/m.ms_por_fotograma)%n;
     drawScene(W,H,s,false);
@@ -450,12 +464,12 @@ function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);la
       R.forEach((r,j)=>[...r].forEach((c,i)=>{if(c==='.')return;sc.fillStyle=c==='w'?'#fff':'#ff4d6d';sc.fillRect(bx+i*u,by+j*u,u,u)}))}
     if(food){const u=Math.max(1,Math.round(s)),fx=Math.round(pet.x*W-3.5*u),fy=Math.round(py+food.y*s);
       food.f.m.forEach((r,j)=>[...r].forEach((c,i)=>{if(c==='.')return;sc.fillStyle=food.f.c[c];sc.fillRect(fx+i*u,fy+j*u,u,u)}))}
-    if(GAMES.includes(mode))drawGame(t,W,H,s,py);else{drawPoo(t,W,H,s);drawScene(W,H,s,true);drawNeeds(W,H)}}
-  requestAnimationFrame(frame)}
+    if(GAMES.includes(mode))drawGame(t,W,H,s,py);else{drawPoo(t,W,H,s);drawScene(W,H,s,true);if(!PYR)drawNeeds(W,H)}}
+}
 
 /* ---------- dedo (sin cámara) ---------- */
 const ptr={down:false,up:0,hold:null,taps:[]};
-function pPos(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(cfg.fx)x=1-x;if(cfg.fy)y=1-y;return[x,y]}
+function pPos(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(cfg.fx)x=1-x;if(cfg.fy&&cfg.disp!=='piramide')y=1-y;return[x,y]}
 const touches=new Set();
 st.addEventListener('pointerdown',e=>{audioOn();touches.add(e.pointerId);if(touches.size>=2){touches.clear();return openMenu(performance.now())}const t=performance.now();ptr.taps=ptr.taps.filter(a=>t-a<700);ptr.taps.push(t);
   if(ptr.taps.length>=3){ptr.taps=[];return back()}
