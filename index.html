@@ -46,6 +46,7 @@ select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;backgro
 </div>
 <h2>Dónde lo ves</h2>
 <label class="tog" for="disp"><div>Accesorio<small>Pirámide: cuatro vistas en cruz, con el móvil tumbado y la pirámide en el centro. Sin fondo ni barras.</small></div><select id="disp"><option value="caja">Caja</option><option value="piramide">Pirámide</option></select></label>
+<p class="note">En la pirámide se maneja con la voz, llamándola por su nombre: "Luna, baila", "Trasto, come", "a dormir", "despierta", "salta", "saluda", "limpia" y "a jugar" para la Memoria. Repite la secuencia diciéndola en voz alta: salta, baila, come, saluda. Un puntito en la esquina se enciende en verde cuando te oye.</p>
 <h2>Reflejo (caja)</h2>
 <label class="tog"><div>Voltear arriba y abajo<small>Si en el cristal lo ves cabeza abajo, cambia esto.</small></div><input type="checkbox" id="fy" checked><span></span></label>
 <label class="tog"><div>Voltear izquierda y derecha<small>Para que camine hacia el lado correcto.</small></div><input type="checkbox" id="fx"><span></span></label>
@@ -219,6 +220,7 @@ function chase(t,dt){if(walkTo(ball.x,dt,.45)&&ball.y<6){ball=null;pet.pets++;pl
 function think(t,dt){
   if(M.on)return menuThink(t);
   if(mode==='dormir'){pet.x+=(.5-pet.x)*Math.min(1,dt*3);if(t>pet.lock)play('dormida',0);return}
+  if(mode==='memoria')return memoThink(t,dt);
   if(GAMES.includes(mode))return gameThink(t,dt);
   if(mode==='mascota'&&pet.poopAt&&t>pet.poopAt&&t>pet.lock&&!food){pet.poopAt=0;need().poo.push(pooX());saveNeeds();tone(220,90,.25,{w:'triangle',vol:.25});noise(.15,500,200,.15,.05);return play('agitada',900,['feliz',700])}
   stepBall(t,dt);stepFood(t,dt);
@@ -434,6 +436,74 @@ function drawScene(W,H,s,front){if(!cfg.bg||PYR||GAMES.includes(mode))return;con
   L.forEach((c,i)=>{if(front!==(i===L.front))return;const off=Math.round(-30*s-cam*W*L.f[i]);sc.drawImage(c,off,H-LH*s,LW*s,LH*s)});
   if(front&&L.blanket&&pet.anim==='dormida'){const bx=Math.round(W/2-18*s),by=Math.round(H-H*.03-18*s);sc.fillStyle='#2c2350';sc.fillRect(bx,by,36*s,16*s);sc.fillStyle='#3a2d66';for(let k=0;k<36;k+=4)sc.fillRect(bx+k*s,by,2*s,16*s);sc.fillStyle='#463a78';sc.fillRect(bx,by,36*s,2*s)}}
 
+/* ---------- voz (modo pirámide) ---------- */
+const norm=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zñ ]/g,' ');
+const ORD=[
+ ['come',/\b(come|comer|comida|come algo|hambre|a comer)\b/],
+ ['baila',/\b(baila|bailar|baile|musica|bailamos)\b/],
+ ['duerme',/\b(dormir|duerme|a la cama|buenas noches|a mimir)\b/],
+ ['despierta',/\b(despierta|despiertate|arriba|buenos dias)\b/],
+ ['salta',/\b(salta|saltar|salto)\b/],
+ ['saluda',/\b(saluda|saludar|hola)\b/],
+ ['limpia',/\b(limpia|limpiar|caca|cacas)\b/],
+ ['juega',/\b(juega|jugar|juego|memoria|a jugar)\b/],
+ ['para',/\b(para|basta|stop|ya esta)\b/]];
+const MEMW={salta:/\b(salta|saltar|salto|saltas)\b/g,baila:/\b(baila|bailar|baile|bailas)\b/g,come:/\b(come|comer|comida|comes)\b/g,saluda:/\b(saluda|saludar|hola|saludas)\b/g};
+const V={rec:null,on:false,want:false,heard:0,ok:true};
+function voiceStart(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R){V.ok=false;return}
+  V.want=true;if(V.on)return;try{const r=new R();V.rec=r;r.lang='es-ES';r.continuous=true;r.interimResults=false;
+    r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)onSpeech(norm(e.results[i][0].transcript))};
+    r.onerror=e=>{if(e.error==='not-allowed'||e.error==='service-not-allowed'){V.ok=false;V.want=false}};
+    r.onend=()=>{V.on=false;if(V.want&&running)setTimeout(voiceStart,300)};
+    r.start();V.on=true}catch(e){V.on=false}}
+function voiceStop(){V.want=false;try{V.rec&&V.rec.stop()}catch(e){}}
+function onSpeech(s){const t=performance.now();V.heard=t;
+  if(mode==='memoria'&&MEMO.phase==='escucha'){memoHear(s,t);return}
+  if(!/\b(luna|trasto|oye)\b/.test(s))return;
+  const c=ORD.find(([k,re])=>re.test(s));
+  if(!c){play('pregunta',1400);return}
+  doOrder(c[0],t)}
+function doOrder(k,t){
+  if(k==='para'){if(mode==='memoria')memoEnd(t,false);mode='mascota';play('reposo',300);return}
+  if(k==='juega')return memoStart(t);
+  if(k==='duerme'){mode='dormir';play('bostezo',1400);return}
+  if(k==='despierta'){mode='mascota';play('sorpresa',1000,['saludar',1200]);return}
+  if(mode!=='mascota'){mode='mascota'}
+  if(k!=='come')food=null;
+  if(k==='come'){if(!food)dropFood(t);return}
+  if(k==='baila'){bump('a',4);play('bailando',7000,['feliz',800]);return}
+  if(k==='salta'){play('saltar',1300);return}
+  if(k==='saluda'){play('saludar',1600);return}
+  if(k==='limpia'){const n=need();if(!n.poo.length){play('pregunta',1200);return}
+    n.poo.forEach(x=>sparks.push({x,t}));n.poo=[];bump('a',5);saveNeeds();arp([1319,1568,2093],.05,.08,{w:'sine'});noise(.3,2000,6000,.12);play('muy_contenta',1300)}}
+/* ---------- juego Memoria ---------- */
+const MEMO={seq:[],phase:'',i:0,next:0,got:[],until:0,best:0};
+try{MEMO.best=+(JSON.parse(localStorage.getItem('holoBest2')||'{}').memoria||0)}catch(e){}
+const MACT={salta:['saltar',523],baila:['bailando',659],come:['comiendo',784],saluda:['saludar',988]};
+const MK=Object.keys(MACT);
+function memoStart(t){mode='memoria';MEMO.seq=[MK[Math.floor(Math.random()*4)]];MEMO.phase='pausa';MEMO.next=t+1500;pet.x=.5;play('saludar',1400);arp([392,523,659,784],.07,.1)}
+function memoShow(t){MEMO.phase='muestra';MEMO.i=0;MEMO.next=t+600}
+function memoThink(t,dt){pet.x+=(.5-pet.x)*Math.min(1,dt*3);
+  if(MEMO.phase==='pausa'){if(t>MEMO.next)memoShow(t);return}
+  if(MEMO.phase==='muestra'){if(t<MEMO.next)return;
+    if(MEMO.i<MEMO.seq.length){const k=MEMO.seq[MEMO.i++],[a,f]=MACT[k];play(a,1100);tone(f,f,.35,{w:'triangle',vol:.22});MEMO.next=t+1500;return}
+    MEMO.phase='escucha';MEMO.got=[];MEMO.until=t+6000+MEMO.seq.length*2000;play('pregunta',0);tone(880,1320,.12,{w:'sine',vol:.15});tone(1320,1760,.12,{w:'sine',vol:.15,at:.14});return}
+  if(MEMO.phase==='escucha'){if(t>pet.lock&&pet.anim!=='pregunta')play('pregunta',0);if(t>MEMO.until)memoEnd(t,true);return}
+  if(MEMO.phase==='fin'){if(t>MEMO.next){mode='mascota';play('feliz',800)}}}
+function memoHear(s,t){const hits=[];for(const k of MK){for(const m_ of s.matchAll(MEMW[k]))hits.push([m_.index,k])}
+  hits.sort((a,b)=>a[0]-b[0]);
+  for(const[,k]of hits){const want=MEMO.seq[MEMO.got.length];
+    if(k!==want){memoEnd(t,true);return}
+    MEMO.got.push(k);tone(MACT[k][1],MACT[k][1],.15,{w:'triangle',vol:.18});play('feliz',400);
+    if(MEMO.got.length===MEMO.seq.length){bump('a',2);arp([659,784,1047],.07,.1);play('muy_contenta',1300);
+      MEMO.seq.push(MK[Math.floor(Math.random()*4)]);MEMO.phase='pausa';MEMO.next=t+1900;return}}
+  if(hits.length)MEMO.until=Math.max(MEMO.until,t+5000)}
+function memoEnd(t,lost){const sc=MEMO.seq.length-1;MEMO.phase='fin';MEMO.next=t+4500;bump('a',6);saveNeeds();
+  const rec=sc>MEMO.best&&sc>0;if(rec){MEMO.best=sc;try{const b=JSON.parse(localStorage.getItem('holoBest2')||'{}');b.memoria=sc;localStorage.setItem('holoBest2',JSON.stringify(b))}catch(e){}}
+  if(rec){play('corazones',4000);arp([523,659,784,1047,784,1047,1319],.11,.14)}
+  else{play(lost?'triste':'reposo',2500);if(lost)tone(330,200,.5,{w:'triangle',vol:.2});
+    for(let i=0;i<sc&&i<10;i++)tone(1047,1047,.08,{w:'sine',vol:.12,at:.7+i*.18})}}
+
 /* ---------- escenario ---------- */
 const st=$('st'),mc=st.getContext('2d'),vc=document.createElement('canvas'),vx=vc.getContext('2d');let sc=mc,PYR=false,last=0,running=false;
 function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);last=t;
@@ -448,6 +518,7 @@ function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);la
     mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#000';mc.fillRect(0,0,W0,H0);mc.imageSmoothingEnabled=false;
     for(let k=0;k<4;k++){mc.setTransform(1,0,0,1,W0/2,H0/2);mc.rotate(k*Math.PI/2);mc.save();mc.beginPath();mc.moveTo(-r0,r0);mc.lineTo(r0,r0);mc.lineTo(Q/2,Q/2);mc.lineTo(-Q/2,Q/2);mc.closePath();mc.clip();mc.scale(1,-1);mc.drawImage(vc,-vw/2,-(r0+vh),vw,vh);mc.restore()}
     mc.setTransform(1,0,0,1,0,0);
+    {const r=Math.max(4,Q*.012),hot=performance.now()-V.heard<800;mc.fillStyle=!V.ok?'#ff4d6d':hot?'#5cc98a':V.on?'#26507a':'#333';mc.beginPath();mc.arc(r*2.5,r*2.5,r,0,7);mc.fill()}
   }else drawView(t,W0,H0);
   requestAnimationFrame(frame)}
 function drawView(t,W,H){const fy=cfg.fy&&!PYR;
@@ -480,11 +551,11 @@ const up=e=>{touches.delete(e&&e.pointerId);ptr.down=false;ptr.up=performance.no
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 
 let wake=null;
-async function go(){audioOn();$('setup').hidden=true;st.hidden=false;running=true;last=0;pet.next=performance.now()+4000;requestAnimationFrame(frame);
+async function go(){audioOn();if(cfg.disp==='piramide')voiceStart();$('setup').hidden=true;st.hidden=false;running=true;last=0;pet.next=performance.now()+4000;requestAnimationFrame(frame);
   try{await document.documentElement.requestFullscreen()}catch(e){}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   startCam()}
-function back(){running=false;st.hidden=true;$('setup').hidden=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{wake&&wake.release()}catch(e){}}
+function back(){voiceStop();running=false;st.hidden=true;$('setup').hidden=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{wake&&wake.release()}catch(e){}}
 $('go').onclick=go;
 addEventListener('keydown',e=>{if(running&&(e.key==='m'||e.key==='M'))openMenu(performance.now())});
 }
