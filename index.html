@@ -26,8 +26,8 @@ p{margin:0 0 10px;color:var(--soft)}
 .tog input:checked+span{background:var(--acc)}
 .tog input:checked+span::after{transform:translateX(22px)}
 .tog small{display:block;color:var(--soft);font-size:13px}
-button.b{min-height:48px;border-radius:12px;border:2px solid var(--acc);background:transparent;color:var(--ink);font:500 17px system-ui,sans-serif;padding:0 18px;cursor:pointer}
-button.go{width:100%;margin-top:26px;min-height:60px;background:var(--acc);color:#04111d;border:0;font:700 24px "Pixelify Sans",system-ui,sans-serif}
+button.b,label.b{min-height:48px;border-radius:12px;border:2px solid var(--acc);background:transparent;color:var(--ink);font:500 17px system-ui,sans-serif;padding:0 18px;cursor:pointer}
+button.go{display:block;width:100%;margin-top:26px;min-height:60px;background:var(--acc);color:#04111d;border:0;font:700 24px "Pixelify Sans",system-ui,sans-serif}
 .cam{display:grid;gap:10px}
 .prev{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:4/3;max-width:360px}
 .prev video,.prev canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -35,6 +35,7 @@ button.go{width:100%;margin-top:26px;min-height:60px;background:var(--acc);color
 .note{font-size:14px;margin-top:18px}
 #st{position:fixed;inset:0;width:100%;height:100%;background:#000;touch-action:none;display:block}
 select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;background:#0b1018;color:var(--ink);border:2px solid var(--line);padding:0 10px;max-width:55%}
+button.b:disabled{opacity:.4}
 @media (prefers-reduced-motion:reduce){.tog span,.tog span::after{transition:none}}
 </style>
 <div id="setup">
@@ -64,6 +65,10 @@ select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;backgro
 <label class="tog"><div>Mano: invertir izquierda y derecha<small>Si al mover la mano a la derecha el punto va a la izquierda.</small></div><input type="checkbox" id="hx"><span></span></label>
 </div>
 <button class="b go" id="go">Empezar</button>
+<h2>Vídeo propio</h2>
+<p>Elige un vídeo del móvil con fondo negro (una Tierra girando, una galaxia, medusas…). Se coloca solo según el accesorio elegido arriba: caja, pirámide o V. Toca tres veces la pantalla para volver.</p>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><label class="b" style="display:inline-flex;align-items:center;cursor:pointer" for="vf">Elegir vídeo</label><input type="file" id="vf" accept="video/*" style="position:absolute;opacity:0;width:1px;height:1px"><button class="b" id="vgo" disabled>Ver en holograma</button></div>
+<p id="vname" style="margin-top:8px"></p>
 <p class="note">Modo mascota: camina hacia tu mano. Mano abierta frotando despacio encima, caricias. Puño cerrado cerca, le cae comida a la boca. Sacudir la mano rápido encima, se marea. Dos manos abiertas un segundo, se pone los cascos y baila. Sin mano, se aburre y acaba durmiendo.</p>
 <p class="note">En una esquina tiene tres barras: hambre (manzana), sueño (una Z) y ánimo (corazón). Bajan con el tiempo, también con la página cerrada. Se recuperan dándole de comer, poniéndola a dormir y jugando o acariciándola.</p>
 <p class="note">Cacas: cada tres comidas, y también con el paso de las horas, hace caca en el suelo (como mucho tres). Mientras haya cacas pierde ánimo y se enfada. Para limpiar, frota con la mano abierta de lado a lado justo encima de la caca hasta que desaparezca.</p>
@@ -507,7 +512,7 @@ function memoEnd(t,lost){const sc=MEMO.seq.length-1;MEMO.phase='fin';MEMO.next=t
 /* ---------- escenario ---------- */
 const st=$('st'),mc=st.getContext('2d'),vc=document.createElement('canvas'),vx=vc.getContext('2d');let sc=mc,PYR=false,last=0,running=false;
 function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);last=t;
-  think(t,dt);tickNeeds(t,dt);loops(t);
+  if(VIDEO)tickNeeds(t,dt);else{think(t,dt);tickNeeds(t,dt);loops(t)}
   const dpr=Math.min(2,devicePixelRatio||1),W0=Math.round(st.clientWidth*dpr),H0=Math.round(st.clientHeight*dpr);
   if(st.width!==W0||st.height!==H0){st.width=W0;st.height=H0}
   PYR=cfg.disp==='piramide'||cfg.disp==='v';
@@ -533,6 +538,7 @@ function drawView(t,W,H){const fy=cfg.fy&&!PYR;
   sc.setTransform(1,0,0,1,0,0);sc.fillStyle='#000';sc.fillRect(0,0,W,H);
   sc.setTransform(cfg.fx?-1:1,0,0,fy?-1:1,cfg.fx?W:0,fy?H:0);
   sc.imageSmoothingEnabled=false;
+  if(VIDEO){sc.imageSmoothingEnabled=true;if(vp.readyState>=2&&vp.videoWidth){const k=Math.min(W/vp.videoWidth,H/vp.videoHeight),w=vp.videoWidth*k,h=vp.videoHeight*k;sc.drawImage(vp,(W-w)/2,H-h,w,h)}return}
   if(M.on){drawMenu(t,W,H);return}
   const im=imgs[cfg.pet][pet.anim],m=D.meta[pet.anim];
   if(im&&im.complete){const s=Math.min(H*(mode==='toques'?.55:.92)/48,W*(PYR?.95:.7)/64),n=m.fotogramas,f=Math.floor((t-pet.t0)/m.ms_por_fotograma)%n;
@@ -559,11 +565,17 @@ const up=e=>{touches.delete(e&&e.pointerId);ptr.down=false;ptr.up=performance.no
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 
 let wake=null;
+/* ---------- reproductor de vídeo propio ---------- */
+let VIDEO=false;const vp=document.createElement('video');vp.loop=true;vp.playsInline=true;vp.setAttribute('playsinline','');
+$('vf').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;try{if(vp.src)URL.revokeObjectURL(vp.src)}catch(_){}vp.src=URL.createObjectURL(f);$('vname').textContent=f.name;$('vgo').disabled=false};
+$('vgo').onclick=async()=>{if(!vp.src)return;VIDEO=true;$('setup').hidden=true;st.hidden=false;running=true;last=0;vp.currentTime=0;
+  try{await vp.play()}catch(e){vp.muted=true;try{await vp.play()}catch(_){}}
+  requestAnimationFrame(frame);try{await document.documentElement.requestFullscreen()}catch(e){}try{wake=await navigator.wakeLock.request('screen')}catch(e){}};
 async function go(){audioOn();if(cfg.disp==='piramide'||cfg.disp==='v')voiceStart();$('setup').hidden=true;st.hidden=false;running=true;last=0;pet.next=performance.now()+4000;requestAnimationFrame(frame);
   try{await document.documentElement.requestFullscreen()}catch(e){}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   startCam()}
-function back(){voiceStop();running=false;st.hidden=true;$('setup').hidden=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{wake&&wake.release()}catch(e){}}
+function back(){voiceStop();if(VIDEO){VIDEO=false;try{vp.pause()}catch(e){}}running=false;st.hidden=true;$('setup').hidden=false;try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}try{wake&&wake.release()}catch(e){}}
 $('go').onclick=go;
 addEventListener('keydown',e=>{if(running&&(e.key==='m'||e.key==='M'))openMenu(performance.now())});
 }
