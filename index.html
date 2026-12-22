@@ -45,8 +45,8 @@ select{font:16px system-ui,sans-serif;min-height:44px;border-radius:10px;backgro
 <button class="pet" id="p-trasto" data-p="trasto" aria-pressed="false"><canvas width="64" height="48"></canvas>Trasto</button>
 </div>
 <h2>Dónde lo ves</h2>
-<label class="tog" for="disp"><div>Accesorio<small>Pirámide: cuatro vistas en cruz, con el móvil tumbado y la pirámide en el centro. Sin fondo ni barras.</small></div><select id="disp"><option value="caja">Caja</option><option value="piramide">Pirámide</option></select></label>
-<p class="note">En la pirámide se maneja con la voz, llamándola por su nombre: "Luna, baila", "Trasto, come", "a dormir", "despierta", "salta", "saluda", "limpia" y "a jugar" para la Memoria. Repite la secuencia diciéndola en voz alta: salta, baila, come, saluda. Un puntito en la esquina se enciende en verde cuando te oye.</p>
+<label class="tog" for="disp"><div>Accesorio<small>Pirámide: cuatro vistas en cruz. V: dos vistas grandes, una en cada mitad del móvil. En las dos, móvil tumbado, sin fondo ni barras y manejo por voz.</small></div><select id="disp"><option value="caja">Caja</option><option value="piramide">Pirámide</option><option value="v">V (dos caras, más grande)</option></select></label>
+<p class="note">En la pirámide y en la V se maneja con la voz, llamándola por su nombre: "Luna, baila", "Trasto, come", "a dormir", "despierta", "salta", "saluda", "limpia" y "a jugar" para la Memoria. Repite la secuencia diciéndola en voz alta: salta, baila, come, saluda. Un puntito en la esquina se enciende en verde cuando te oye.</p>
 <h2>Reflejo (caja)</h2>
 <label class="tog"><div>Voltear arriba y abajo<small>Si en el cristal lo ves cabeza abajo, cambia esto.</small></div><input type="checkbox" id="fy" checked><span></span></label>
 <label class="tog"><div>Voltear izquierda y derecha<small>Para que camine hacia el lado correcto.</small></div><input type="checkbox" id="fx"><span></span></label>
@@ -510,8 +510,16 @@ function frame(t){if(!running)return;const dt=Math.min(.1,(t-(last||t))/1000);la
   think(t,dt);tickNeeds(t,dt);loops(t);
   const dpr=Math.min(2,devicePixelRatio||1),W0=Math.round(st.clientWidth*dpr),H0=Math.round(st.clientHeight*dpr);
   if(st.width!==W0||st.height!==H0){st.width=W0;st.height=H0}
-  PYR=cfg.disp==='piramide';
-  if(PYR){/* cuatro vistas en cruz, cabeza hacia fuera, pies hacia el pie de la pirámide */
+  PYR=cfg.disp==='piramide'||cfg.disp==='v';
+  if(cfg.disp==='v'){/* dos vistas, una por mitad a lo largo, cabeza hacia la punta */
+    const L=Math.max(W0,H0),S=Math.min(W0,H0),r0=L/2*.26,vh=Math.round(L/2-r0),vw=Math.round(S*.96),ks=H0>=W0?[0,2]:[1,3];
+    if(vc.width!==vw||vc.height!==vh){vc.width=vw;vc.height=vh}
+    sc=vx;drawView(t,vw,vh);sc=mc;
+    mc.setTransform(1,0,0,1,0,0);mc.fillStyle='#000';mc.fillRect(0,0,W0,H0);mc.imageSmoothingEnabled=false;
+    for(const k of ks){mc.setTransform(1,0,0,1,W0/2,H0/2);mc.rotate(k*Math.PI/2);mc.scale(1,-1);mc.drawImage(vc,-vw/2,-(r0+vh),vw,vh)}
+    mc.setTransform(1,0,0,1,0,0);
+    {const r=Math.max(4,S*.012),hot=performance.now()-V.heard<800;mc.fillStyle=!V.ok?'#ff4d6d':hot?'#5cc98a':V.on?'#26507a':'#333';mc.beginPath();mc.arc(r*2.5,r*2.5,r,0,7);mc.fill()}
+  }else if(PYR){/* cuatro vistas en cruz, cabeza hacia fuera, pies hacia el pie de la pirámide */
     const Q=Math.min(W0,H0),r0=Q/2*.4,vh=Math.round(Q/2-r0),vw=Math.round(Q*.62);
     if(vc.width!==vw||vc.height!==vh){vc.width=vw;vc.height=vh}
     sc=vx;drawView(t,vw,vh);sc=mc;
@@ -527,7 +535,7 @@ function drawView(t,W,H){const fy=cfg.fy&&!PYR;
   sc.imageSmoothingEnabled=false;
   if(M.on){drawMenu(t,W,H);return}
   const im=imgs[cfg.pet][pet.anim],m=D.meta[pet.anim];
-  if(im&&im.complete){const s=Math.min(H*(mode==='toques'?.55:.92)/48,W*.7/64),n=m.fotogramas,f=Math.floor((t-pet.t0)/m.ms_por_fotograma)%n;
+  if(im&&im.complete){const s=Math.min(H*(mode==='toques'?.55:.92)/48,W*(PYR?.95:.7)/64),n=m.fotogramas,f=Math.floor((t-pet.t0)/m.ms_por_fotograma)%n;
     drawScene(W,H,s,false);
     const px=Math.round(pet.x*W-32*s),py=Math.round(H-48*s-H*.03);
     if(mode==='dormir')sc.globalAlpha=.55;sc.drawImage(im,f*64,0,64,48,px,py,Math.round(64*s),Math.round(48*s));sc.globalAlpha=1;
@@ -540,7 +548,7 @@ function drawView(t,W,H){const fy=cfg.fy&&!PYR;
 
 /* ---------- dedo (sin cámara) ---------- */
 const ptr={down:false,up:0,hold:null,taps:[]};
-function pPos(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(cfg.fx)x=1-x;if(cfg.fy&&cfg.disp!=='piramide')y=1-y;return[x,y]}
+function pPos(e){const r=st.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(cfg.fx)x=1-x;if(cfg.fy&&cfg.disp==='caja')y=1-y;return[x,y]}
 const touches=new Set();
 st.addEventListener('pointerdown',e=>{audioOn();touches.add(e.pointerId);if(touches.size>=2){touches.clear();return openMenu(performance.now())}const t=performance.now();ptr.taps=ptr.taps.filter(a=>t-a<700);ptr.taps.push(t);
   if(ptr.taps.length>=3){ptr.taps=[];return back()}
@@ -551,7 +559,7 @@ const up=e=>{touches.delete(e&&e.pointerId);ptr.down=false;ptr.up=performance.no
 st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 
 let wake=null;
-async function go(){audioOn();if(cfg.disp==='piramide')voiceStart();$('setup').hidden=true;st.hidden=false;running=true;last=0;pet.next=performance.now()+4000;requestAnimationFrame(frame);
+async function go(){audioOn();if(cfg.disp==='piramide'||cfg.disp==='v')voiceStart();$('setup').hidden=true;st.hidden=false;running=true;last=0;pet.next=performance.now()+4000;requestAnimationFrame(frame);
   try{await document.documentElement.requestFullscreen()}catch(e){}
   try{wake=await navigator.wakeLock.request('screen')}catch(e){}
   startCam()}
